@@ -2,7 +2,7 @@
 Synthetic Data Generator
 
 Generates SU and outputs INSERT statements
-for 10 tables Run python generate_data.py > 02_insert_data_up.sql
+for 10 tables Run: python scripts/generate_data.py > sql/02_insert_data_up.sql
 
 """
 
@@ -125,9 +125,6 @@ print("-- CareerCuse: Synthetic Data (generated via Faker)")
 print("-- IST659 Team Project | Spring 2026")
 print("-- FILE: 02_insert_data_up.sql")
 print("-- ============================================================")
-print()
-print("USE careercuse;")
-print("GO")
 print()
 
 #students

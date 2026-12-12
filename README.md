@@ -32,7 +32,7 @@ One angle we felt strongly about was visa sponsorship tracking. As international
 
 | Layer | Tool |
 |-------|------|
-| Database | Azure SQL — careercuse.database.windows.net |
+| Database | Azure SQL (your own server) |
 | App | Python + Streamlit |
 | DB Connector | pymssql |
 | Charts | Plotly Express + Plotly Graph Objects |
@@ -88,20 +88,27 @@ advisor_note       Career advisor meeting notes
 
 ---
 
-## SQL Scripts
+## Set Up Your Own Database (Azure SQL)
 
-Run in this order in VS Code against Azure SQL:
+1. In the Azure portal, create a SQL database (for example `careercuse`) on a SQL server you own.
+   The free serverless tier works; it pauses when idle, so the first connection can take 20-30 seconds.
+2. In the server's **Networking** page, add your IP address to the firewall and tick
+   **Allow Azure services** if you deploy on Streamlit Cloud.
+3. Connect with the VS Code **SQL Server (mssql)** extension or Azure Data Studio, pointed at that database,
+   and run the scripts in `sql/` in this order:
 
 ```
 sql/01_create_tables_up.sql     creates all 10 tables
-sql/02_insert_data_up.sql       loads sample data
-sql/03_data_logic_up.sql        deploys views, stored procedures, function, trigger
-sql/04_analytics_queries.sql    16 analytical queries for verification
+sql/02_insert_data_up.sql       loads sample data (50 students, 20 employers, 30 postings, ...)
+sql/03_data_logic_up.sql        creates views, stored procedures, function, trigger
+sql/04_analytics_queries.sql    16 analytical queries (run one at a time)
 ```
 
-Each script has a matching DOWN script to reset everything if needed.
+Each script has a matching `_down.sql` to undo it (run them in reverse order: 03, 02, 01).
+To regenerate the sample data: `pip install faker` then `python scripts/generate_data.py > sql/02_insert_data_up.sql`.
 
----
+4. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and enter your server, database,
+   username and password. Never commit that file.
 
 ## App Screens
 
@@ -116,7 +123,7 @@ Each script has a matching DOWN script to reset everything if needed.
 ## Azure Setup Notes
 
 - Subscription: Azure for Students
-- Server: careercuse.database.windows.net
+- Server: your own Azure SQL server (name goes in secrets.toml)
 - Region: West US 2
 - Tier: General Purpose Serverless Gen5 1 vCore
 - Database auto-pauses after inactivity — first connection takes 20-30 seconds to wake up

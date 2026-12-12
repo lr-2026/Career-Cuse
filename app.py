@@ -17,8 +17,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-@st.cache_resource
-def get_connection():
+def _connect():
     # Credentials come from .streamlit/secrets.toml (local) or the Streamlit Cloud secrets UI.
     cfg = st.secrets["azure"]
     server, database = cfg["server"], cfg["database"]
@@ -29,13 +28,30 @@ def get_connection():
         user=username,
         password=password,
         database=database,
-        port=1433
+        port=1433,
+        login_timeout=60,
     )
+
+@st.cache_resource
+def _cached_connection():
+    return _connect()
+
+def get_connection():
+    """Return a live connection; reconnect if the cached one went stale."""
+    conn = _cached_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.close()
+        return conn
+    except Exception:
+        _cached_connection.clear()
+        return _cached_connection()
 
 def run_query(sql, params=None):
     conn = get_connection()
     try:
-        return pd.read_sql(sql, conn)
+        return pd.read_sql(sql, conn, params=params)
     except Exception as e:
         st.error(f"Query error: {e}")
         return pd.DataFrame()
@@ -57,7 +73,7 @@ def run_exec(sql, params=None):
 # ── Sidebar nav ───────────────────────────────────────────────────────────────
 try:
     st.sidebar.image("assets/logo.png", width=140)
-except:
+except Exception:
     pass
 
 st.sidebar.markdown("## CareerCuse")
@@ -272,7 +288,7 @@ elif page == "Students":
                     INSERT INTO student (suid, first_name, last_name, email, phone, major, minor,
                         school_college, graduation_year, degree_level, is_international,
                         career_interest, registration_date)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """, (suid, fname, lname, email, phone or None, major, minor or None,
                       school, grad_yr, degree, 1 if is_intl else 0,
                       career_int or None, date.today()))
@@ -389,7 +405,7 @@ elif page == "Applications":
         new_status   = col2.selectbox("New Status", [
             "Under Review","Interview Scheduled","Offer Extended","Accepted","Rejected","Withdrawn"])
         if st.button("Update Status", type="primary"):
-            ok, msg = run_exec("EXEC p_advance_application ?, ?", (int(app_id_input), new_status))
+            ok, msg = run_exec("EXEC p_advance_application %s, %s", (int(app_id_input), new_status))
             if ok:
                 st.success(f"Application {app_id_input} updated to '{new_status}'")
             else:
@@ -425,7 +441,7 @@ elif page == "Applications":
         if submitted:
             sid = student_opts[sel_student]
             pid = posting_opts[sel_posting]
-            ok, msg = run_exec("EXEC p_submit_application ?, ?, ?, ?",
+            ok, msg = run_exec("EXEC p_submit_application %s, %s, %s, %s",
                                (sid, pid, referral, notes or None))
             if ok:
                 st.success(f"Application submitted for {sel_student}!")
