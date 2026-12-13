@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from datetime import date
+from decimal import Decimal
 
 st.set_page_config(
     page_title="CareerCuse",
@@ -51,7 +52,12 @@ def get_connection():
 def run_query(sql, params=None):
     conn = get_connection()
     try:
-        return pd.read_sql(sql, conn, params=params)
+        df = pd.read_sql(sql, conn, params=params)
+        # SQL Server DECIMAL columns arrive as Python Decimal objects, which Plotly cannot plot.
+        for col in df.columns:
+            if df[col].dtype == object and df[col].map(lambda v: isinstance(v, Decimal)).any():
+                df[col] = df[col].astype(float)
+        return df
     except Exception as e:
         st.error(f"Query error: {e}")
         return pd.DataFrame()
@@ -138,25 +144,21 @@ if page == "Dashboard":
 
     with c2:
         st.subheader("Application Pipeline Funnel")
-        df_funnel = run_query("""
-            SELECT status AS Stage, COUNT(*) AS Count
-            FROM application
-            GROUP BY status
-            ORDER BY Count DESC
-        """)
-        if not df_funnel.empty:
-            stage_order = ["Submitted","Under Review","Interview Scheduled",
-                           "Offer Extended","Accepted","Rejected","Withdrawn"]
-            df_funnel["order"] = df_funnel["Stage"].apply(
-                lambda x: stage_order.index(x) if x in stage_order else 99)
-            df_funnel = df_funnel.sort_values("order")
+        df_status = run_query("SELECT status AS Stage, COUNT(*) AS Count FROM application GROUP BY status")
+        if not df_status.empty:
+            # Funnel = applications that reached each stage or later. Rejected and
+            # Withdrawn are shown separately because they can exit at any stage.
+            stages = ["Submitted","Under Review","Interview Scheduled","Offer Extended","Accepted"]
+            counts = dict(zip(df_status["Stage"], df_status["Count"]))
+            reached = [sum(counts.get(x, 0) for x in stages[i:]) for i in range(len(stages))]
             fig2 = go.Figure(go.Funnel(
-                y=df_funnel["Stage"], x=df_funnel["Count"],
-                textinfo="value+percent initial",
-                marker={"color": ["#005BBB","#1A73E8","#4A9FDE","#78C4F0","#A8DFF7","#D95F5F","#E8A0A0"]}
+                y=stages, x=reached, textinfo="value+percent initial",
+                marker={"color": ["#005BBB","#1A73E8","#4A9FDE","#78C4F0","#A8DFF7"]}
             ))
             fig2.update_layout(height=320, margin=dict(l=0,r=0,t=10,b=10))
             st.plotly_chart(fig2, use_container_width=True)
+            st.caption(f"Not in funnel: {counts.get('Rejected', 0)} rejected, "
+                       f"{counts.get('Withdrawn', 0)} withdrawn.")
 
     c3, c4 = st.columns(2)
 
